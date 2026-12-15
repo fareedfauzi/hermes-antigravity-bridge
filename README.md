@@ -1,57 +1,38 @@
 # Hermes Antigravity Bridge
 
-> **Unofficial, experimental proof of concept.** This project is not affiliated with, endorsed by, or supported by Google, Nous Research, or Discord. It drives the official Antigravity CLI (`agy`) from a Hermes Agent plugin. It has not been run end to end on a live Hermes gateway; see [Known Limitations](#known-limitations).
+> **Unofficial, experimental proof of concept.** Not affiliated with Google, Nous Research, or Discord. It runs the official Antigravity CLI (`agy`) from a Hermes Agent plugin.
 
-## Overview
+![Live run in Discord: /agy ping, then a read-only system check with progress steps](screenshots/live-run-discord.png)
 
-`agy-direct` is a lightweight Hermes Agent plugin that adds a Discord-only `/agy <prompt>` slash command. The command runs the prompt through the Google Antigravity CLI, streams agent activity into a live Discord progress message, and posts the final answer as Discord-sized Markdown.
+## Contents
 
-The plugin is intentionally small:
+1. [Before you start](#1-before-you-start)
+2. [Install the plugin](#2-install-the-plugin)
+3. [Sign in to Antigravity](#3-sign-in-to-antigravity)
+4. [Find your Discord user ID](#4-find-your-discord-user-id)
+5. [Configure the plugin](#5-configure-the-plugin)
+6. [Restart the gateway and check it loads](#6-restart-the-gateway-and-check-it-loads)
+7. [Run your first command](#7-run-your-first-command)
+8. [Read the progress messages](#8-read-the-progress-messages)
+9. [Troubleshoot common problems](#9-troubleshoot-common-problems)
+10. [Uninstall](#10-uninstall)
 
-- Standard library only (`asyncio`, `json`, `re`). No new dependencies.
-- No Hermes core changes. It uses the public plugin API (`register_command`, `apost_message`, `get_config`).
-- No model provider emulation, no token extraction, no database, no background services.
+---
 
-## Demonstration
+## 1. Before you start
 
-No live demonstration is published yet. [`screenshots/`](screenshots/README.md) is a placeholder folder and contains no fabricated images. The behaviour described below is covered by the unit tests in `tests/`, which use a fake `agy` executable and a fake Hermes context.
+You need:
 
-## Why Not a Model Provider?
+- [ ] A working **Hermes Agent** install with the **Discord** gateway running.
+- [ ] The **Google Antigravity CLI** (`agy`) on your `PATH`. Tested with **1.5.30**. Check with:
+  ```bash
+  agy --version
+  ```
+- [ ] An Antigravity account you can sign in with.
+- [ ] Python 3.11 or newer.
+- [ ] Your Discord **user ID** (step 4).
 
-Hermes can route models through providers. Antigravity is an agent product with its own tools, login, and workspace model, and `agy` is its supported command-line entry point. Emulating a model endpoint would mean reproducing private protocols and credentials, which this project refuses to do. Calling the official CLI keeps authentication, updates, and tool behaviour under Google's control and is easier to audit.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    U[Discord user] -->|/agy prompt| D[Hermes Discord gateway]
-    D -->|slash command| P[agy-direct plugin]
-    P -->|access check, validation, concurrency| P
-    P -->|asyncio exec, no shell| A[agy CLI --output-format stream-json]
-    A -->|NDJSON events| P
-    P -->|throttled progress edits| D
-    P -->|chunked final answer| D
-    D --> U
-```
-
-## How It Works
-
-1. Hermes routes `/agy` to the plugin's handler with the platform, user, and session context.
-2. The handler refuses unless the session is Discord, the author is a human, and the user ID is on the allowlist. An empty allowlist refuses everyone.
-3. The prompt is validated (non-empty, under `max_prompt_chars`, no NUL bytes). Discord formatting rules are appended to the prompt sent to agy, not shown in any preview.
-4. A concurrency slot is taken. If none is free, the user gets an immediate "try again" reply.
-5. `agy` starts with `asyncio.create_subprocess_exec`, using `--output-format stream-json`, `--print-timeout`, and `--disable-slash-commands`. No shell is involved.
-6. Each NDJSON line is parsed. `step_update` tool events become friendly labels in the progress message, which is edited at most every 1.5 seconds and only when its text changes.
-7. On the `result` event, the progress message is marked finished and the response is chunked, sanitised, and posted in numbered parts.
-
-## Prerequisites
-
-- Python 3.11 or newer (the plugin is tested on 3.14).
-- A working Hermes Agent install with the Discord gateway configured.
-- The Google Antigravity CLI (`agy`) installed and on `PATH`, version tested: **1.5.30**.
-- An Antigravity account signed in with `agy login`.
-
-## Installation
+## 2. Install the plugin
 
 ```bash
 git clone https://github.com/fareedfauzi/hermes-antigravity-bridge.git
@@ -59,107 +40,182 @@ cd hermes-antigravity-bridge
 ./install.sh
 ```
 
-`install.sh` copies `agy-direct/` into `~/.hermes/plugins/agy-direct/`, backs up any existing copy, and runs `hermes plugins enable agy-direct` when the Hermes CLI is available. It needs no root and does not touch credentials. Then merge `config/config.example.yaml` into `~/.hermes/config.yaml` and restart the gateway.
+`install.sh`:
 
-Uninstall with `./uninstall.sh`. It removes only folders that carry this project's marker file. Run `hermes plugins remove agy-direct` to drop the config entry as well.
+- copies `agy-direct/` to `~/.hermes/plugins/agy-direct/`,
+- moves any existing copy to `agy-direct.bak.<timestamp>`,
+- runs `hermes plugins enable agy-direct` if the `hermes` command is on your `PATH`.
 
-## Authentication
+It needs no root access and does not touch your Antigravity login.
 
-The plugin does not handle AGY credentials. Sign in with the official CLI:
+If you use a custom Hermes home, set it first: `HERMES_HOME=/path/to/home ./install.sh`.
+
+## 3. Sign in to Antigravity
+
+The plugin never handles your credentials. Sign in with the official CLI, **as the same OS user that runs Hermes**:
 
 ```bash
-agy login              # opens the browser sign-in flow
-agy login --status     # prints the signed-in account and method; exits 0 when signed in
-agy login --no-browser # for machines without a browser; follow the printed instructions
+agy login               # opens a browser sign-in
+agy login --status      # confirm: prints the account, exits 0 when signed in
 ```
 
-Things observed during testing:
+On a server with no browser:
 
-- Storage fallback: on a headless Linux machine without a Secret Service provider, `agy` logs `Failed to load stored token from keyring, falling back to file` and continues with file-based token storage. This is expected on servers. Protect the home directory accordingly.
-- Over SSH, the plugin's child environment is limited to an allowlist, and it does not forward `SSH_AUTH_SOCK`. If `agy login --status` works in your shell but `/agy` fails, check which environment variables your Hermes service runs with. See [docs/troubleshooting.md](docs/troubleshooting.md).
+```bash
+agy login --no-browser  # follow the printed instructions
+```
 
-Note: there is no `agy auth` subcommand; use `agy login`.
+Confirm `agy login --status` works before going further.
 
-## Configuration
+## 4. Find your Discord user ID
 
-All settings live under `plugins.entries.agy-direct.settings` in `~/.hermes/config.yaml`. See [`config/config.example.yaml`](config/config.example.yaml).
+1. In Discord, open **User Settings → Advanced** and turn on **Developer Mode**.
+2. Right-click your name in any message or member list and choose **Copy User ID**.
 
-| Setting | Default | Meaning |
+Keep it as a quoted string, for example `"123456789012345678"`.
+
+## 5. Configure the plugin
+
+Open `~/.hermes/config.yaml` and add this block. Start from [`config/config.example.yaml`](config/config.example.yaml).
+
+```yaml
+plugins:
+  enabled:
+    - agy-direct
+  entries:
+    agy-direct:
+      settings:
+        allowed_user_ids:
+          - "123456789012345678"   # your Discord user ID from step 4
+        workspace: "/home/you/agy-workspace"   # a dedicated folder, see below
+```
+
+Only `allowed_user_ids` is required. Everything else has a safe default.
+
+**Access is fail-closed.** An empty or missing `allowed_user_ids` means nobody can run `/agy`. Users who are not on the list get no reply.
+
+**Pick a dedicated workspace.** Create a folder with no secrets or unrelated repositories and point `workspace` at it:
+
+```bash
+mkdir -p ~/agy-workspace
+```
+
+Common settings:
+
+| Setting | Default | When to change it |
 | --- | --- | --- |
-| `binary` | `auto` | `agy` from `PATH`, or an absolute path |
-| `workspace` | `""` | Directory agy runs in. Empty uses the session directory. |
-| `timeout_seconds` | `135` | Hard limit enforced by the plugin (10 to 600) |
-| `cli_print_timeout_seconds` | `120` | Passed to agy as `--print-timeout` |
-| `max_concurrent` | `2` | Simultaneous runs before users see "busy" |
-| `max_prompt_chars` | `4000` | Prompt length limit |
-| `skip_permissions` | `false` | Adds `--dangerously-skip-permissions`. Read [SECURITY.md](SECURITY.md) first. |
-| `model` | `""` | Passed as `--model` only when set |
-| `allowed_user_ids` | `[]` | Discord user IDs allowed to run `/agy`. Empty means nobody. |
-| `show_progress` | `true` | Live progress message |
-| `progress_interval_seconds` | `1.5` | Minimum time between progress edits |
-| `show_footer` | `true` | Completion time line on the last part |
+| `binary` | `auto` | `agy` is not on the gateway's `PATH`. Give the full path, e.g. `/usr/local/bin/agy`. |
+| `max_concurrent` | `2` | Raise it only if the host can handle parallel runs. |
+| `timeout_seconds` | `135` | Long tasks need more time (max 600). |
+| `model` | `""` | Set only if you want a specific model. |
+| `skip_permissions` | `false` | Leave off. Turning it on lets agy act without asking; read [SECURITY.md](SECURITY.md) first. |
+| `show_progress` | `true` | Set `false` for a single final reply. |
 
-## Usage
+## 6. Restart the gateway and check it loads
 
-In a Discord channel the bot can read:
+Restart the Hermes gateway so it picks up the plugin, then confirm:
+
+```bash
+hermes plugins list       # agy-direct should show as enabled
+```
+
+If it is missing, enable it by hand: `hermes plugins enable agy-direct`.
+
+## 7. Run your first command
+
+In a Discord channel the bot can read, type:
 
 ```text
-/agy summarise the README in the current workspace
+/agy ping
 ```
 
-The bot first posts a progress message, then edits it while agy works, and finally posts the answer.
+You should get `pong` back within a few seconds.
 
-## Live Agent Activity
+Then try a real task. Prompts that only read are the safest place to start:
 
-Progress shows the most recent tool steps (for example "Reading a file", "Running a command", "Searching the web"). Unknown tool names show as "Using tool: <name>" with characters outside `[a-z0-9_]` removed. The list is capped at 12 entries, with a count of earlier steps. The message never shows raw arguments, file contents, or command output.
+```text
+/agy List the files in the workspace and summarise what each one is for. Do not change anything.
+```
 
-## Discord Formatting
+Tips:
 
-The plugin appends these instructions to the prompt sent to agy (not to the visible prompt): use standard Markdown, fenced code blocks with language tags, no tables or HTML, headings no larger than `###`, and no mentions. Discord does not render tables, so answers that use them will show as plain text.
+- Put the full request in one message. Each `/agy` call is a fresh run with no memory of earlier ones.
+- Ask for read-only work while `skip_permissions` is `false`.
+- Prompts are limited to 4000 characters by default.
 
-## Long Responses
+## 8. Read the progress messages
 
-Discord limits messages to 2000 characters. The plugin targets about 1700 characters per part, which leaves room for the part header and footer.
+For each run you see:
 
-- Parts are numbered `**Part i/n**`. The footer appears on the last part only.
-- Splits happen at line boundaries. A long line is split by characters.
-- Indentation is never stripped. The plugin uses its own chunker rather than Hermes' `base_chunking` helper, because that helper strips leading whitespace from the remainder after each split.
-- If a split falls inside a fenced code block, the chunk is closed and the next one reopens the same fence with its language tag.
-- Mentions are neutralised in every part.
+1. **A progress message** ("Antigravity is working") that is edited as agy works. It lists the latest steps, such as `Reading a file`, `Running a command`, or `Searching the web`.
+2. **The final answer**, posted as one or more messages. Long answers are split into `**Part 1/3**`, `**Part 2/3**`, and so on. The footer with the elapsed time appears on the last part.
 
-## Security Considerations
+If agy fails, the progress message changes to a short reason, for example `Timed out before agy finished.`
 
-- Discord only, with fail-closed allowlisting, and bot authors refused.
-- No shell. The prompt is one argv element.
-- Minimal child environment, so Hermes secrets are not passed to agy.
-- No credential reads, copies, or logging.
-- Permissions prompts are not bypassed by default (`skip_permissions: false`).
-- Concurrency and time limits.
+## 9. Troubleshoot common problems
 
-The full threat model is in [docs/security-considerations.md](docs/security-considerations.md).
+| What you see | What to do |
+| --- | --- |
+| No reply to `/agy` | Check your ID is in `allowed_user_ids` as a quoted string. Unauthorised users get no reply by design. |
+| `The agy CLI was not found on PATH.` | Set `binary` to the absolute path of `agy`. The gateway's `PATH` can be shorter than your shell's. |
+| `Too many Antigravity tasks are running.` | Wait for the current run to finish, or raise `max_concurrent`. |
+| `Timed out before agy finished.` | Raise `timeout_seconds`, or make the prompt smaller. |
+| `agy finished with status ...` | Run the same prompt by hand: `agy -p "..." --output-format stream-json` to see the full output. |
+| Login works in your shell but not in the bot | The gateway may run as a different user or with a different `HOME`. Run `agy login --status` as the gateway's user. |
+| `falling back to file` in logs | Normal on headless servers without a keyring. |
 
-## Known Limitations
+More detail is in [docs/troubleshooting.md](docs/troubleshooting.md).
 
-- **Not tested on a live Hermes gateway.** The sandbox used to build this does not run Hermes or Discord. The Hermes APIs were checked against the `NousResearch/hermes-agent` source at the time of writing, and the `agy` flags against `agy --help`, 1.5.30. The handler flow is tested with a fake Hermes context and a fake `agy` executable.
-- **Permission prompts.** In print mode, agy's permission behaviour depends on its own configuration. Actions that need approval may stall until the timeout. There is no interactive approval path from Discord.
-- **Progress granularity.** Only tool steps and streamed text are visible. Long silent model thinking shows only the header and elapsed time.
-- **Single workspace.** All users share the configured workspace and agy account.
-- **Output limit.** Responses longer than 8 parts are truncated with a note.
-- **No conversation continuity.** Each `/agy` call is a fresh agy run. The plugin does not pass `--continue` or `--conversation`.
+## 10. Uninstall
 
-## Future Possibilities
+```bash
+./uninstall.sh                     # removes the plugin files only
+hermes plugins remove agy-direct   # also removes its config entry
+```
 
-- Per-user workspaces and conversation continuation with `--conversation`.
-- Approval buttons for permission requests.
-- Support for attachments and images.
-- An end-to-end test harness against a disposable Hermes gateway and test Discord server.
+`uninstall.sh` deletes a folder only when it was installed by `install.sh`. It leaves your Antigravity login, Hermes core, and other plugins alone.
+
+---
+
+## How it works (short version)
+
+```mermaid
+flowchart LR
+    U[Discord user] -->|/agy prompt| D[Hermes Discord gateway]
+    D --> P[agy-direct plugin]
+    P -->|access check, validation, concurrency cap| P
+    P -->|exec, no shell| A[agy --output-format stream-json]
+    A -->|events| P
+    P -->|progress edits| D
+    P -->|final answer, chunked| D
+    D --> U
+```
+
+- The plugin checks the platform (Discord only), that the author is not a bot, and that the user is on the allowlist.
+- It runs `agy` with `asyncio.create_subprocess_exec` (no shell) and a minimal environment. Hermes secrets such as the bot token are not passed on.
+- It reads agy's streamed JSON events to drive the progress message, then sends the answer in Discord-sized parts. Mentions such as `@everyone` are neutralised.
+
+Full write-up: [docs/technical-writeup.md](docs/technical-writeup.md).
+
+## Limitations
+
+- **Experimental.** Built against Hermes Agent's plugin API and `agy` 1.5.30. Hermes or `agy` updates may break it.
+- **One shared workspace and login.** Every allowed user works in the same folder as the same Antigravity account.
+- **No conversation memory.** Each `/agy` is a new run.
+- **Permission prompts are not answered from Discord.** Actions that need approval may stall until the timeout.
+- **Discord only.** No Telegram, Slack, or other platforms.
+- **Automated tests cover the plugin logic only** (55 `unittest` tests with a fake Hermes context and a fake `agy`). The screenshot above is the only live evidence in this repo.
+
+## Security
+
+Read [SECURITY.md](SECURITY.md) and [docs/security-considerations.md](docs/security-considerations.md) before enabling the bot for other people.
 
 ## Disclaimer
 
-This is an unofficial proof of concept. Google, Antigravity, and `agy` are trademarks or products of their respective owners. The author is not affiliated with them. The software is provided under the MIT license, without warranty. Use it at your own risk, especially with `skip_permissions` enabled.
+Google, Antigravity, `agy`, Discord, and Hermes Agent belong to their respective owners. This project is provided under the MIT license, without warranty.
 
 ## Credits
 
-- The Hermes Agent project by Nous Research.
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 - The Google Antigravity CLI (`agy`).
 - Built by [fareedfauzi](https://github.com/fareedfauzi).

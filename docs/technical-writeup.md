@@ -67,4 +67,4 @@ The suite uses only `unittest`. `tests/_load.py` loads `agy-direct/__init__.py` 
 
 ## Known gaps
 
-See the README's Known Limitations. The most important one: no live end-to-end run has been performed.
+See the README's Limitations. The automated suite covers plugin logic only. A live run on a Hermes gateway and Discord is shown in `screenshots/live-run-discord.png`, but there is no automated end-to-end test.

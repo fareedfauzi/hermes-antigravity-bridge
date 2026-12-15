@@ -1,5 +1,10 @@
 # Screenshots
 
-No screenshots are included yet. When a live run has been performed on a real Hermes Agent and Discord server, add images here and link them from the main README's Demonstration section.
+## `live-run-discord.png`
 
-Do not add mock-ups or placeholder images that look like real output.
+A live run in Discord on a Hermes gateway with `agy-direct` enabled:
+
+- **Top:** `/agy ping` returns `pong` with the Antigravity footer and elapsed time.
+- **Bottom:** a read-only system check. The bot shows its activity checklist (`Thinking`, `Executing terminal command`, `Using tool: read_file`, `Generating response`, `Task completed`), then the final answer. The prompt asked it not to modify anything.
+
+Screenshots are real output from a live run. Do not replace them with mock-ups.
