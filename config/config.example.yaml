@@ -1,0 +1,21 @@
+# Example Hermes config fragment for the agy-direct plugin.
+# Merge into ~/.hermes/config.yaml. Do not commit your real Discord user IDs.
+plugins:
+  enabled:
+    - agy-direct
+  entries:
+    agy-direct:
+      settings:
+        binary: auto                     # "auto" = agy on PATH; or an absolute path
+        workspace: ""                    # "" = the Hermes session working directory
+        timeout_seconds: 135             # plugin hard limit (10-600)
+        cli_print_timeout_seconds: 120   # passed to agy as --print-timeout
+        max_concurrent: 2                # simultaneous agy runs
+        max_prompt_chars: 4000
+        skip_permissions: false          # true = --dangerously-skip-permissions (see SECURITY.md)
+        model: ""                        # optional; passed as --model when set
+        allowed_user_ids:                # Discord user IDs (quoted strings). Empty = nobody.
+          - "111111111111111111"         # placeholder: replace with your own Discord user ID
+        show_progress: true              # live progress message with tool activity
+        progress_interval_seconds: 1.5   # minimum time between progress edits
+        show_footer: true                # "Completed in Ns" line on the last part
