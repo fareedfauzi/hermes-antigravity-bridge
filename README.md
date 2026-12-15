@@ -8,6 +8,25 @@ The goal is to use your Antigravity subscription inside Hermes Agent. Hermes has
 
 With the plugin, you can run Antigravity tasks from Discord through Hermes, without a separate model API key. Hermes handles the chat and access control. `agy` does the work under your own sign-in.
 
+## Why this approach, and the account risk
+
+Some Hermes plugins for Antigravity call Google's models directly. They sign in, read the OAuth token, and send requests to Antigravity's API from inside Hermes, often presenting themselves as the Antigravity IDE. [`jaeyeopme/hermes-plugin-antigravity-subscription`](https://github.com/jaeyeopme/hermes-plugin-antigravity-subscription) is one example. Its README says it is now archived, and that Google suspended accounts used with it (`403 TOS_VIOLATION`). It also says that plugins which run `agy` have had accounts suspended too.
+
+This project takes a narrower route:
+
+- **It runs only the official `agy` binary**, the same one you install and sign in to yourself. It does not call Antigravity's API, read or copy OAuth tokens, or change client identity headers.
+- **It makes one `agy` run per `/agy` command**, started by an allowed Discord user. It is not a background service or a model endpoint for Hermes.
+- **It keeps the login with `agy`.** The plugin never reads, stores, or logs your credentials.
+
+That is a difference in how the integration works, not a guarantee. Google's terms apply to your account whatever tool you use, and the archived project shows that suspensions have happened even around the official CLI. Before you use this:
+
+- Read Google's current Antigravity terms and any rules on automated or third-party use.
+- Consider a separate Google account, so a suspension does not hit your main one.
+- Keep usage light and personal. Do not run it as a shared service for many people.
+- Stop using the plugin if `agy` starts refusing requests from it.
+
+This project is not endorsed by Google, and we cannot say whether any particular use complies with Google's terms.
+
 ## Contents
 
 1. [Before you start](#1-before-you-start)
