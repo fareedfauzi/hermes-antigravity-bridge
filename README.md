@@ -2,8 +2,6 @@
 
 > **Unofficial, experimental proof of concept.** Not affiliated with Google, Nous Research, or Discord. It runs the official Antigravity CLI (`agy`) from a Hermes Agent plugin.
 
-![Live run in Discord: /agy ping, then a read-only system check with progress steps](screenshots/live-run-discord.png)
-
 ## Contents
 
 1. [Before you start](#1-before-you-start)
