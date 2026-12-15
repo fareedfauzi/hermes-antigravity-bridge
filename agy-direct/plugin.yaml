@@ -1,0 +1,7 @@
+manifest_version: 2
+name: agy-direct
+version: "0.1.0"
+description: "Unofficial Discord-only /agy command that runs prompts through the Google Antigravity CLI (agy)."
+author: "fareedfauzi"
+kind: standalone
+label: "Antigravity CLI bridge (agy-direct)"
