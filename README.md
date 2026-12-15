@@ -2,6 +2,12 @@
 
 > **Unofficial, experimental proof of concept.** Not affiliated with Google, Nous Research, or Discord. It runs the official Antigravity CLI (`agy`) from a Hermes Agent plugin.
 
+## Why this plugin exists
+
+The goal is to use your Antigravity subscription inside Hermes Agent. Hermes has no built-in way to use Antigravity as a model provider, so this plugin calls the official Antigravity CLI (`agy`) instead, signed in with your own Google account.
+
+With the plugin, you can run Antigravity tasks from Discord through Hermes, without a separate model API key. Hermes handles the chat and access control. `agy` does the work under your own sign-in.
+
 ## Contents
 
 1. [Before you start](#1-before-you-start)
