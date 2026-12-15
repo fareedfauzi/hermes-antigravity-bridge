@@ -131,11 +131,16 @@ In a Discord channel the bot can read, type:
 
 You should get `pong` back within a few seconds.
 
+<img width="1046" height="215" alt="image" src="https://github.com/user-attachments/assets/9f1d3187-4fa8-4e1a-b7a5-38258efee3be" />
+
 Then try a real task. Prompts that only read are the safest place to start:
 
 ```text
-/agy List the files in the workspace and summarise what each one is for. Do not change anything.
+/agy Check CPU, memory, disk usage, Docker containers and running services. Analyze the actual results without modifying anything.
 ```
+
+<img width="1073" height="765" alt="image" src="https://github.com/user-attachments/assets/2901eac9-c932-4be1-983b-6e17784c5b29" />
+
 
 Tips:
 
